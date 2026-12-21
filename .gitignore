@@ -1,0 +1,5 @@
+target/
+datos/
+capturas/*.png
+capturas/*.jpg
+capturas/*.jpeg
