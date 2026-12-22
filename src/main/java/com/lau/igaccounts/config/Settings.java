@@ -27,6 +27,19 @@ public final class Settings {
     private final double cropRight;
     private final double cropBottom;
     private final boolean cropDebug;
+    private final String adbPath;
+    private final String adbDevice;
+    private final int adbMaxCaptures;
+    private final int adbDelayMs;
+    private final double adbSwipeX;
+    private final double adbSwipeStartY;
+    private final double adbSwipeEndY;
+    private final int adbSwipeDurationMs;
+    private final int adbEndAfterSameScreens;
+    private final boolean endDetect;
+    private final int endTrimMarginPx;
+    private final int endMinKeepHeight;
+    private final int endMinConfidence;
 
     private Settings(Properties p) {
         this.capturesDir = Path.of(read(p, "capturas.dir", "capturas"));
@@ -51,6 +64,22 @@ public final class Settings {
             throw new IllegalArgumentException("Ratios de recorte inválidos en config.properties");
         }
         this.cropDebug = Boolean.parseBoolean(read(p, "crop.debug", "false").strip());
+        this.adbPath = read(p, "adb.path", "adb").strip();
+        this.adbDevice = read(p, "adb.device", "").strip();
+        this.adbMaxCaptures = readInt(p, "adb.maxCaptures", 800, 1, 100000);
+        this.adbDelayMs = readInt(p, "adb.delayMs", 1200, 100, 60000);
+        this.adbSwipeX = readRatio(p, "adb.swipe.x", 0.50);
+        this.adbSwipeStartY = readRatio(p, "adb.swipe.startY", 0.75);
+        this.adbSwipeEndY = readRatio(p, "adb.swipe.endY", 0.35);
+        this.adbSwipeDurationMs = readInt(p, "adb.swipe.durationMs", 500, 50, 10000);
+        this.adbEndAfterSameScreens = readInt(p, "adb.endAfterSameScreens", 5, 2, 20);
+        if (adbSwipeStartY <= adbSwipeEndY) {
+            throw new IllegalArgumentException("adb.swipe.startY debe ser mayor que adb.swipe.endY");
+        }
+        this.endDetect = Boolean.parseBoolean(read(p, "end.detect", "true").strip());
+        this.endTrimMarginPx = readInt(p, "end.trimMarginPx", 12, 0, 200);
+        this.endMinKeepHeight = readInt(p, "end.minKeepHeight", 120, 50, 2000);
+        this.endMinConfidence = readInt(p, "end.minConfidence", 60, 0, 100);
     }
 
     public static Settings load() {
@@ -73,6 +102,14 @@ public final class Settings {
 
     private static double readRatio(Properties p, String key, double fallback) {
         return Double.parseDouble(read(p, key, Double.toString(fallback)).strip());
+    }
+
+    private static int readInt(Properties p, String key, int fallback, int min, int max) {
+        int value = Integer.parseInt(read(p, key, Integer.toString(fallback)).strip());
+        if (value < min || value > max) {
+            throw new IllegalArgumentException(key + " fuera de rango (" + min + "-" + max + ")");
+        }
+        return value;
     }
 
     public Path capturesDir() {
@@ -123,5 +160,58 @@ public final class Settings {
 
     public boolean cropDebug() {
         return cropDebug;
+    }
+
+    public String adbPath() {
+        return adbPath;
+    }
+
+    public String adbDevice() {
+        return adbDevice;
+    }
+
+    public int adbMaxCaptures() {
+        return adbMaxCaptures;
+    }
+
+    public int adbDelayMs() {
+        return adbDelayMs;
+    }
+
+    public double adbSwipeX() {
+        return adbSwipeX;
+    }
+
+    public double adbSwipeStartY() {
+        return adbSwipeStartY;
+    }
+
+    public double adbSwipeEndY() {
+        return adbSwipeEndY;
+    }
+
+    public int adbSwipeDurationMs() {
+        return adbSwipeDurationMs;
+    }
+
+    public int adbEndAfterSameScreens() {
+        return adbEndAfterSameScreens;
+    }
+
+    /** true = recorta antes de "Suggested for you" al capturar y al escanear. */
+    public boolean endDetect() {
+        return endDetect;
+    }
+
+    public int endTrimMarginPx() {
+        return endTrimMarginPx;
+    }
+
+    public int endMinKeepHeight() {
+        return endMinKeepHeight;
+    }
+
+    public int endMinConfidence() {
+        return endMinConfidence;
     }
 }

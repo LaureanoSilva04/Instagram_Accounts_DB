@@ -14,7 +14,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -23,13 +22,17 @@ public final class OcrService {
 
     private static final List<String> EXTENSIONS = List.of(".png", ".jpg", ".jpeg", ".bmp", ".gif");
 
+    private final Settings settings;
     private final Tesseract tesseract;
     private final UsernameParser parser;
     private final ScreenshotCropper cropper;
+    private final FollowersEndDetector endDetector;
 
     public OcrService(Settings settings, UsernameParser parser) {
+        this.settings = settings;
         this.parser = parser;
         this.cropper = new ScreenshotCropper(settings);
+        this.endDetector = new FollowersEndDetector(settings);
         this.tesseract = new Tesseract();
         this.tesseract.setLanguage(settings.language());
         String dataPath = settings.dataPath().isEmpty()
@@ -47,22 +50,26 @@ public final class OcrService {
         if (original == null) {
             throw new IOException("Formato de imagen no soportado: " + image);
         }
-        BufferedImage cropped = cropper.crop(original, image, tesseract);
+
+        FollowersEndDetector.Detection end = detectEnd(original);
+        BufferedImage kept = trimAt(original, end);
+        if (kept == null) {
+            System.out.println("Captura " + image.getFileName() + " descartada: solo había "
+                    + "recomendados después de '" + end.matchedText() + "'.");
+            return List.of();
+        }
+        if (end.detected()) {
+            System.out.println("Fin de seguidores en " + image.getFileName() + ": '"
+                    + end.matchedText() + "' (recortado antes del título).");
+        }
+
+        BufferedImage cropped = cropper.crop(kept, image, tesseract);
         BufferedImage prepared = ImagePreprocessor.prepare(cropped);
         List<Word> words = tesseract.getWords(prepared, ITessAPI.TessPageIteratorLevel.RIL_WORD);
 
-        List<Word> sorted = words.stream()
-                .filter(w -> w.getText() != null && !w.getText().isBlank())
-                .sorted(Comparator.comparingInt((Word w) -> w.getBoundingBox().y)
-                        .thenComparingInt(w -> w.getBoundingBox().x))
-                .toList();
-
         List<OcrCandidate> candidates = new ArrayList<>();
-        for (List<Word> row : groupByRow(sorted)) {
-            String text = row.stream()
-                    .map(w -> w.getText().strip())
-                    .reduce((a, b) -> a + " " + b)
-                    .orElse("");
+        for (List<Word> row : OcrRows.groupByRow(OcrRows.sortWords(words))) {
+            String text = OcrRows.text(row);
             Account account = parser.parseLine(text);
             if (account != null) {
                 candidates.add(new OcrCandidate(account, row.get(0).getConfidence(),
@@ -70,6 +77,27 @@ public final class OcrService {
             }
         }
         return candidates;
+    }
+
+    /** Detecta el marcador de "Suggested for you" en la imagen original. */
+    public FollowersEndDetector.Detection detectEnd(BufferedImage image) {
+        return endDetector.detect(image, tesseract);
+    }
+
+    /**
+     * Recorta verticalmente antes del marcador. Devuelve {@code null} si no quedan
+     * suficientes filas de seguidores.
+     */
+    public BufferedImage trimAt(BufferedImage image, FollowersEndDetector.Detection detection) {
+        if (image == null || detection == null || !detection.detected()) {
+            return image;
+        }
+        int cut = detection.markerY() - settings.endTrimMarginPx();
+        cut = Math.max(0, Math.min(cut, image.getHeight()));
+        if (cut < settings.endMinKeepHeight()) {
+            return null;
+        }
+        return image.getSubimage(0, 0, image.getWidth(), cut);
     }
 
     /** Escanea todas las imágenes de una carpeta. Si una falla, avisa y sigue. */
@@ -125,24 +153,4 @@ public final class OcrService {
         return EXTENSIONS.stream().anyMatch(name::endsWith);
     }
 
-    /** Agrupa palabras cuya coordenada Y está cerca, con tolerancia según su altura. */
-    private static List<List<Word>> groupByRow(List<Word> sorted) {
-        List<List<Word>> rows = new ArrayList<>();
-        if (sorted.isEmpty()) {
-            return rows;
-        }
-        int totalHeight = sorted.stream().mapToInt(w -> w.getBoundingBox().height).sum();
-        int tolerance = Math.max(8, totalHeight / sorted.size() / 2);
-
-        int currentY = sorted.get(0).getBoundingBox().y;
-        for (Word word : sorted) {
-            int y = word.getBoundingBox().y;
-            if (rows.isEmpty() || Math.abs(y - currentY) > tolerance) {
-                rows.add(new ArrayList<>());
-                currentY = y;
-            }
-            rows.get(rows.size() - 1).add(word);
-        }
-        return rows;
-    }
 }

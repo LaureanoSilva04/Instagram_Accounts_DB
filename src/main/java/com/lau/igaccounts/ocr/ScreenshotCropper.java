@@ -56,6 +56,18 @@ public final class ScreenshotCropper {
         return cropped;
     }
 
+    /** Recorte determinista por ratios (sin OCR). Útil para comparar pantallas. */
+    public BufferedImage cropByRatios(BufferedImage source) {
+        if (source == null) {
+            return null;
+        }
+        Rectangle rect = clamp(ratioRect(source), source.getWidth(), source.getHeight());
+        if (rect.width < 120 || rect.height < 120) {
+            return source;
+        }
+        return source.getSubimage(rect.x, rect.y, rect.width, rect.height);
+    }
+
     static boolean isLikelyFullScreenshot(BufferedImage image) {
         double aspect = (double) image.getWidth() / (double) image.getHeight();
         return image.getWidth() >= MIN_WIDTH_FOR_AUTO

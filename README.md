@@ -39,6 +39,7 @@ Menú:
 3. **Comparar archivos** — compara el penúltimo snapshot con el actual, o dos rutas
    indicadas a mano. Muestra nuevas, eliminadas y sin cambios; opcionalmente guarda
    un informe `diff_*.txt`.
+4. **Capturar desde Android (ADB)** — toma capturas automáticamente (ver abajo).
 
 ## Formato de archivo
 
@@ -70,6 +71,47 @@ seguidores en modo oscuro. Si el recorte no encaja en tu dispositivo, activa
 Además del recorte por ratios, el programa hace un ajuste fino usando palabras detectadas
 por OCR (cabeceras como *followers/seguidores* y botones como *Message/Seguir*) para
 bajar el tope y cortar la columna de botones cuando se detectan.
+
+## Fin de la lista de seguidores
+
+Cuando Instagram muestra **"Suggested for you" / "Sugeridos para ti"**, el programa detecta
+ese título con OCR y recorta la imagen **justo antes** del título:
+
+- Al capturar (opción 4): guarda solo la parte con seguidores reales y se detiene sin hacer
+  más swipes.
+- Al escanear (opciones 1 y 4): aplica el mismo recorte a las capturas ya guardadas, así que
+  no hace falta recapturar para limpiar un snapshot anterior.
+
+No se confunde con la pestaña *For you* ni con usuarios como `suggested_user`. El respaldo
+de "pantalla repetida" sigue activo (`adb.endAfterSameScreens`, ahora 5 por defecto).
+
+Ajustes (`end.*`): `end.detect` (activa/desactiva), `end.trimMarginPx` (margen sobre el
+título), `end.minKeepHeight` (si queda menos altura, descarta la captura) y
+`end.minConfidence` (confianza mínima del OCR para el marcador).
+
+## Captura automática (ADB, Android)
+
+Para listas largas (miles de seguidores) la opción 4 automatiza captura + scroll:
+
+1. Instala ADB: `sudo apt install android-tools-adb`.
+2. En el celular (Samsung A17): Ajustes → Opciones de desarrollador → activa **Depuración USB**.
+3. Conecta por USB, acepta la huella RSA y verifica: `adb devices` (debe mostrar `device`).
+4. Abre Instagram en la **lista de seguidores**, arriba del todo.
+5. Ejecuta el programa y elige la opción 4. Indica cuántas capturas tomar (o Enter para el máximo).
+
+El programa guarda cada captura en `capturas/auto_YYYY-MM-DD_HH-mm-ss/`, hace un swipe hacia
+arriba y se detiene cuando aparece *Suggested for you* (recortando antes del título), cuando
+la pantalla se repite o al llegar al máximo. Luego puedes escanear esa carpeta desde la
+propia opción.
+
+Ajustes en `config.properties` (`adb.*`): `adb.maxCaptures`, `adb.delayMs`,
+`adb.swipe.x/startY/endY/durationMs` (porcentajes de pantalla, por si el scroll no cae sobre
+la lista) y `adb.endAfterSameScreens`. Si hay varios dispositivos, fija `adb.device`.
+
+Notas: el swipe se hace sobre coordenadas calculadas desde el tamaño real de pantalla (`wm size`),
+así funciona con la resolución del A17. No toques el teléfono mientras corre. Para ~5000
+seguidores (~8 por captura) salen ~625 capturas; el solapamiento entre capturas es normal y
+el programa deduplica usuarios al escanear.
 
 ## Precisión
 

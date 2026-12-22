@@ -1,5 +1,6 @@
 package com.lau.igaccounts.cli;
 
+import com.lau.igaccounts.capture.AdbCaptureService;
 import com.lau.igaccounts.compare.AccountComparator;
 import com.lau.igaccounts.compare.DiffResult;
 import com.lau.igaccounts.config.Settings;
@@ -34,14 +35,17 @@ public final class Menu {
     private final UsernameParser parser;
     private final AccountRepository repository;
     private final AccountComparator comparator;
+    private final AdbCaptureService capture;
     private final Scanner in = new Scanner(System.in);
     private final TreeSet<Account> pending = new TreeSet<>();
 
-    public Menu(Settings settings, OcrService ocr, AccountRepository repository, AccountComparator comparator) {
+    public Menu(Settings settings, OcrService ocr, AccountRepository repository,
+                AccountComparator comparator, AdbCaptureService capture) {
         this.settings = settings;
         this.ocr = ocr;
         this.repository = repository;
         this.comparator = comparator;
+        this.capture = capture;
         this.parser = new UsernameParser(settings.minLength(), settings.maxLength());
     }
 
@@ -62,6 +66,7 @@ public final class Menu {
                     case "1" -> scan();
                     case "2" -> save();
                     case "3" -> compare();
+                    case "4" -> captureFromAdb();
                     case "0" -> {
                         System.out.println("Hasta luego.");
                         return;
@@ -79,15 +84,19 @@ public final class Menu {
         System.out.println("1. Escanear capturas");
         System.out.println("2. Guardar en archivo");
         System.out.println("3. Comparar archivos");
+        System.out.println("4. Capturar desde Android (ADB)");
         System.out.println("0. Salir");
         System.out.print("Opción: ");
     }
 
     private void scan() {
-        List<OcrCandidate> found = ocr.scanAll(settings.capturesDir());
+        scanDir(settings.capturesDir());
+    }
+
+    private void scanDir(Path dir) {
+        List<OcrCandidate> found = ocr.scanAll(dir);
         if (found.isEmpty()) {
-            System.out.println("No se detectaron usuarios. Comprueba las capturas en "
-                    + settings.capturesDir().toAbsolutePath());
+            System.out.println("No se detectaron usuarios. Comprueba las capturas en " + dir.toAbsolutePath());
             return;
         }
 
@@ -137,6 +146,40 @@ public final class Menu {
         }
         pending.addAll(selected);
         System.out.println("Añadidos " + selected.size() + ". Pendientes: " + pending.size());
+    }
+
+    private void captureFromAdb() throws Exception {
+        System.out.println("Antes de seguir:");
+        System.out.println(" - Conecta el celular por USB y acepta la depuración.");
+        System.out.println(" - Abre Instagram en la lista de seguidores, arriba del todo.");
+        System.out.println(" - No toques el teléfono durante la captura.");
+        System.out.print("¿Cuántas capturas tomar? (Enter = " + settings.adbMaxCaptures()
+                + ", 0 = cancelar): ");
+        String answer = in.nextLine().strip();
+        if (answer.equals("0")) {
+            return;
+        }
+        int max = settings.adbMaxCaptures();
+        if (!answer.isEmpty()) {
+            try {
+                max = Integer.parseInt(answer);
+            } catch (NumberFormatException e) {
+                System.out.println("Número no válido.");
+                return;
+            }
+            if (max < 1 || max > 100000) {
+                System.out.println("Cantidad fuera de rango.");
+                return;
+            }
+        }
+        Path dir = capture.captureLoop(max);
+        System.out.println("Capturas listas en: " + dir);
+        System.out.print("¿Escanear esa carpeta ahora? (s/n): ");
+        if (in.nextLine().strip().equalsIgnoreCase("s")) {
+            scanDir(dir);
+        } else {
+            System.out.println("Puedes moverlas a " + settings.capturesDir() + " o escanear luego.");
+        }
     }
 
     private void save() throws IOException {
